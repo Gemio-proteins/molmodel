@@ -100,10 +100,80 @@ SET(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CMAKE_SOURCE_DIR}/cmake_modules")
 # this: without it, ADD_TEST registers /TestName at the filesystem root.
 SET(BUILD_BINARY_DIR ${CMAKE_BINARY_DIR})
 
-# Find Simbody using the local FindSimbody.cmake if present.
-find_package(Simbody REQUIRED)
-find_package(OpenMM REQUIRED)
+# Dependencies come from pinned source releases through FetchContent.
+# Pins follow the historical recipe (branch update_build, scripts/setup.sh):
+# Simbody 3.9, gemmi 0.6.2, OpenMM 8.6.1.
+# ZLIB stays a system package. zlib1g-dev is a small, stable dependency and
+# the baseline build used the system copy.
+include(FetchContent)
 find_package(ZLIB REQUIRED)
+
+FetchContent_Declare(simbody
+    URL https://github.com/simbody/simbody/archive/refs/tags/Simbody-3.9.tar.gz
+)
+FetchContent_Declare(gemmi
+    URL https://github.com/project-gemmi/gemmi/archive/refs/tags/v0.6.2.tar.gz
+)
+FetchContent_Declare(openmm
+    URL https://github.com/openmm/openmm/archive/refs/tags/8.6.1.tar.gz
+)
+
+# Simbody options. Keep the build small and shared, as in the recipe.
+set(SIMBODY_BUILD_SHARED_LIBS ON CACHE BOOL "" FORCE)
+set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
+set(INSTALL_DOCS OFF CACHE BOOL "" FORCE)
+FetchContent_MakeAvailable(simbody)
+
+# Map the fetched targets to the variables the rest of this file uses.
+set(Simbody_VERSION "3.9")
+set(Simbody_LIBRARIES SimTKcommon SimTKmath SimTKsimbody)
+set(Simbody_STATIC_LIBRARIES ${Simbody_LIBRARIES})
+set(Simbody_INCLUDE_DIR
+    ${simbody_SOURCE_DIR}/SimTKcommon/include
+    ${simbody_SOURCE_DIR}/SimTKmath/include
+    ${simbody_SOURCE_DIR}/Simbody/include
+)
+
+# gemmi options. The recipe builds a shared library without Python.
+set(USE_PYTHON OFF CACHE BOOL "" FORCE)
+set(BUILD_SHARED_LIBS ON CACHE BOOL "" FORCE)
+FetchContent_MakeAvailable(gemmi)
+
+# OpenMM options. Examples, wrappers, tests, and plugins that molmodel does
+# not use are off. The Reference platform is part of libOpenMM; the optimized
+# CPU platform stays on.
+set(OPENMM_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(OPENMM_BUILD_PYTHON_WRAPPERS OFF CACHE BOOL "" FORCE)
+set(OPENMM_BUILD_C_AND_FORTRAN_WRAPPERS OFF CACHE BOOL "" FORCE)
+set(OPENMM_BUILD_AMOEBA_PLUGIN OFF CACHE BOOL "" FORCE)
+set(OPENMM_BUILD_RPMD_PLUGIN OFF CACHE BOOL "" FORCE)
+set(OPENMM_BUILD_DRUDE_PLUGIN OFF CACHE BOOL "" FORCE)
+set(OPENMM_BUILD_PME_PLUGIN OFF CACHE BOOL "" FORCE)
+# OpenMM adds its own cmake_modules directory to CMAKE_MODULE_PATH using
+# CMAKE_SOURCE_DIR. That path is wrong under FetchContent, so add OpenMM's
+# module directory here and remove it afterwards.
+FetchContent_Populate(openmm)
+set(OPENMM_MODULE_DIR ${openmm_SOURCE_DIR}/cmake_modules)
+set(CMAKE_MODULE_PATH ${OPENMM_MODULE_DIR} ${CMAKE_MODULE_PATH})
+# Direct add_subdirectory call. FetchContent_MakeAvailable skips the
+# subdirectory after a manual Populate call.
+add_subdirectory(${openmm_SOURCE_DIR} ${openmm_BINARY_DIR})
+list(REMOVE_ITEM CMAKE_MODULE_PATH ${OPENMM_MODULE_DIR})
+
+# OpenMM sees BUILD_TESTING=OFF above, so it skips its own tests. Restore it
+# so the molmodel test suite still builds.
+set(BUILD_TESTING ON CACHE BOOL "" FORCE)
+
+# Include directories and link target for the OpenMM plugin subdirectory.
+# The plugin code includes OpenMM API, serialization, and Lepton headers.
+set(OPENMM_FETCH_INCLUDE_DIRS
+    ${openmm_SOURCE_DIR}/openmmapi/include
+    ${openmm_SOURCE_DIR}/olla/include
+    ${openmm_SOURCE_DIR}/serialization/include
+    ${openmm_SOURCE_DIR}/platforms/reference/include
+    ${openmm_SOURCE_DIR}/libraries/lepton/include
+)
 
 GET_SIMBODY_VERSION(${Simbody_VERSION})
 
