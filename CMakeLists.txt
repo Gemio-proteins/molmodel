@@ -174,10 +174,22 @@ set(GEMMI_DIR ${gemmi_SOURCE_DIR})
 # gemmi registers its own cpptest with add_test. The baseline test suite has
 # 37 molmodel tests, so keep gemmi's test out of the default ctest run.
 # EXCLUDE_FROM_ALL alone leaves the test listed as "Not Run". DISABLED marks
-# it as skipped.
+# it as skipped. gemmi 0.6.2 calls add_test unconditionally (its CMakeLists
+# only has a bare enable_testing() at that point, guarded by neither
+# BUILD_TESTING nor include(CTest)), so a BUILD_TESTING dance cannot prevent
+# the registration. The DIRECTORY scope of set_property(TEST ...) requires
+# CMake 3.28 while this project's minimum is 3.21, so only use it where the
+# CMake version supports it. On CMake < 3.28 the suite counts 38 and gemmi's
+# cpptest may fail; build it with `cmake --build . --target cpptest` first
+# if it is run.
 if(TARGET cpptest)
-    set_property(TEST cpptest DIRECTORY ${gemmi_BINARY_DIR}
-        PROPERTY DISABLED ON)
+    if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.28)
+        set_property(TEST cpptest DIRECTORY ${gemmi_BINARY_DIR}
+            PROPERTY DISABLED ON)
+    else()
+        message(STATUS "CMake < 3.28: gemmi's cpptest stays enabled in the "
+            "test suite (set_property TEST ... DIRECTORY needs CMake 3.28)")
+    endif()
 endif()
 
 # OpenMM options. Examples, wrappers, tests, and plugins that molmodel does
