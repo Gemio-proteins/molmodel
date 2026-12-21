@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
 # Update the pinned dependency versions in CMakeLists.txt.
 #
-# The script compares the set of failing tests before and after the change.
-# Two tests fail for known pre-existing reasons. The update passes only if
-# the set of failing tests after the change equals the set before, or is a
-# subset of it.
+# The script builds and tests the project twice: once with the OLD pins
+# (the baseline), then with the NEW pins. Two tests fail for known
+# pre-existing reasons. The update passes only if the set of failing
+# tests after the change is empty, or a subset of the baseline set.
+#
+# The "after" run configures into its own build directory. A fresh cache
+# forces FetchContent to download the new versions.
 #
 # Usage: scripts/update_deps.sh [--simbody VER] [--gemmi VER] [--openmm VER] [--build-dir DIR] [--no-test] [--help]
 #   --simbody VER    New Simbody version (example: 3.9)
 #   --gemmi VER      New gemmi version (example: 0.6.2)
 #   --openmm VER     New OpenMM version (example: 8.6.1)
-#   --build-dir DIR  Build directory. Default: build
+#   --build-dir DIR  Build directory for the OLD-pin baseline run.
+#                    Default: build. The NEW-pin run uses <DIR>-updated.
 #   --no-test        Edit and rebuild, but skip ctest
 #   --help           Show this help
 
@@ -19,7 +23,7 @@ set -eu
 SIMBODY="" ; GEMMI="" ; OPENMM="" ; BUILD_DIR="build" ; RUN_TESTS=1
 
 usage() {
-    sed -n '2,9p' "$0"
+    sed -n '2,18p' "$0"
     exit 0
 }
 
@@ -38,10 +42,28 @@ done
 CMAKELISTS="CMakeLists.txt"
 [ -f "$CMAKELISTS" ] || { echo "ERROR: run from the repository root."; exit 1; }
 
+BUILD_JOBS="$(nproc 2>/dev/null || sysctl -n hw.ncpu)"
+NEW_BUILD_DIR="${BUILD_DIR}-updated"
+TEST_LOG="$(mktemp)"
+PIN_TMP="$(mktemp)"
+trap 'rm -f "$TEST_LOG" "$PIN_TMP"' EXIT
+
+# Read the OLD value of a pin from CMakeLists.txt.
+read_pin() {
+    # read_pin <var-name>
+    grep -o "set($1 \"[^\"]*\")" "$CMAKELISTS" | sed "s/set($1 \"\(.*\)\")/\1/"
+}
+
+# Read the OLD pins BEFORE any edit. The baseline below must use them.
+OLD_SIMBODY="$(read_pin MOLMODEL_SIMBODY_VERSION)"
+OLD_GEMMI="$(read_pin MOLMODEL_GEMMI_VERSION)"
+OLD_OPENMM="$(read_pin MOLMODEL_OPENMM_VERSION)"
+
 set_pin() {
-    # set_pin <var-name> <new-value>
+    # set_pin <var-name> <new-value>. Portable in-place edit: BSD/macOS
+    # sed needs an argument after -i, so write to a temp file and mv.
     if grep -q "set($1 \"[^\"]*\")" "$CMAKELISTS"; then
-        sed -i "s|set($1 \"[^\"]*\")|set($1 \"$2\")|" "$CMAKELISTS"
+        sed "s|set($1 \"[^\"]*\")|set($1 \"$2\")|" "$CMAKELISTS" > "$PIN_TMP" && mv "$PIN_TMP" "$CMAKELISTS"
         echo "Set $1 to $2"
     else
         echo "ERROR: pin $1 not found in $CMAKELISTS"
@@ -49,25 +71,18 @@ set_pin() {
     fi
 }
 
-[ -n "$SIMBODY" ] && set_pin MOLMODEL_SIMBODY_VERSION "$SIMBODY"
-[ -n "$GEMMI" ] && set_pin MOLMODEL_GEMMI_VERSION "$GEMMI"
-[ -n "$OPENMM" ] && set_pin MOLMODEL_OPENMM_VERSION "$OPENMM"
-
 if [ -z "$SIMBODY" ] && [ -z "$GEMMI" ] && [ -z "$OPENMM" ]; then
     echo "Nothing to update. Give at least one of --simbody, --gemmi, --openmm."
     usage
 fi
 
-BUILD_JOBS="$(nproc 2>/dev/null || sysctl -n hw.ncpu)"
-TEST_LOG="$(mktemp)"
-
 # Extract the failing test names from a ctest run.
 record_failing_tests() {
-    # record_failing_tests <label>
+    # record_failing_tests <label> <build-dir>
     echo "== Test ($1) =="
     # ctest may fail here; that is expected and recorded, not fatal.
     set +e
-    ctest --test-dir "$BUILD_DIR" --output-on-failure >"$TEST_LOG" 2>&1
+    ctest --test-dir "$2" --output-on-failure >"$TEST_LOG" 2>&1
     set -e
     tail -20 "$TEST_LOG"
     FAILING="$(sed -n '/The following tests FAILED:/,$p' "$TEST_LOG" | grep -oE 'Test +#[0-9]+: .+' | sed -E 's/Test +#[0-9]+: //' | awk '{print $1}' | sort)"
@@ -83,30 +98,46 @@ show_set() {
     fi
 }
 
+echo "== Old pins: Simbody ${OLD_SIMBODY:-?}, gemmi ${OLD_GEMMI:-?}, OpenMM ${OLD_OPENMM:-?} =="
+
 if [ "$RUN_TESTS" -eq 1 ]; then
-    # Baseline: build and test with the current pins.
-    echo "== Configure (before) =="
-    cmake -S . -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Release
-    echo "== Build (before) =="
+    # Baseline: build and test with the OLD pins. Reuse an existing build
+    # directory (incremental) when it is already configured; otherwise
+    # configure it fresh. Correctness matters more than speed here.
+    if [ -f "$BUILD_DIR/CMakeCache.txt" ]; then
+        echo "== Baseline: reusing existing build dir $BUILD_DIR (old pins) =="
+        cmake -S . -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Release
+    else
+        echo "== Baseline: fresh configure of $BUILD_DIR (old pins) =="
+        cmake -S . -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Release
+    fi
+    echo "== Build (before, old pins) =="
     cmake --build "$BUILD_DIR" -j"$BUILD_JOBS"
-    record_failing_tests "before"
+    record_failing_tests "before" "$BUILD_DIR"
     BEFORE_FAILING="$FAILING"
 fi
 
-# New tarballs must be downloaded, so clear the FetchContent stamp state.
-echo "== Configure (after) =="
-cmake -S . -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Release
+# Apply the NEW pins.
+[ -n "$SIMBODY" ] && set_pin MOLMODEL_SIMBODY_VERSION "$SIMBODY"
+[ -n "$GEMMI" ] && set_pin MOLMODEL_GEMMI_VERSION "$GEMMI"
+[ -n "$OPENMM" ] && set_pin MOLMODEL_OPENMM_VERSION "$OPENMM"
 
-echo "== Build (after) =="
-cmake --build "$BUILD_DIR" -j"$BUILD_JOBS"
+# The new tarballs must be downloaded, so configure into a fresh build
+# directory. A stale cache would keep the old downloaded sources.
+rm -rf "$NEW_BUILD_DIR"
+echo "== Configure (after, new pins) in $NEW_BUILD_DIR =="
+cmake -S . -B "$NEW_BUILD_DIR" -DCMAKE_BUILD_TYPE=Release
+
+echo "== Build (after, new pins) =="
+cmake --build "$NEW_BUILD_DIR" -j"$BUILD_JOBS"
 
 if [ "$RUN_TESTS" -eq 1 ]; then
-    record_failing_tests "after"
+    record_failing_tests "after" "$NEW_BUILD_DIR"
     AFTER_FAILING="$FAILING"
 
     echo "== Failure set comparison =="
-    show_set "Failing tests before the change" "$BEFORE_FAILING"
-    show_set "Failing tests after the change" "$AFTER_FAILING"
+    show_set "Failing tests before the change (old pins)" "$BEFORE_FAILING"
+    show_set "Failing tests after the change (new pins)" "$AFTER_FAILING"
 
     # The update is OK if the after-set is empty, or a subset of the
     # before-set (the known failures are allowed to persist).
@@ -124,7 +155,6 @@ if [ "$RUN_TESTS" -eq 1 ]; then
     fi
     echo "== Summary: PASS - no new test failures. =="
 else
-    echo "== Summary: build OK, tests skipped (--no-test) =="
+    echo "== Summary: build OK with the new pins, tests skipped (--no-test) =="
 fi
 echo "Commit the $CMAKELISTS change if the summary is PASS."
-rm -f "$TEST_LOG"
