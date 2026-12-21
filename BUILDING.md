@@ -36,7 +36,17 @@ cmake --build build -j$(nproc)
 ctest --test-dir build --output-on-failure
 ```
 
-Or use the helper script. It configures, builds, and runs the tests:
+The full test suite runs. A fresh build passes 35 of 37 tests. Two tests
+fail for known pre-existing reasons:
+
+- TestNoseHooverThermostat
+- TestPdb
+
+The command exits with a failure status. This is the expected result. Any
+other failing test is a new problem. Report it.
+
+Or use the helper script. It configures, builds, and runs the full test
+suite:
 
 ```sh
 scripts/test.sh
@@ -52,8 +62,10 @@ scripts/test.sh
 
 The versions are pinned for reproducible builds. Newer gemmi does not compile
 against this code. The versions are set in one place in `CMakeLists.txt`.
-Use `scripts/update_deps.sh` to change them. The script edits the pins,
-rebuilds, and reruns the tests.
+Use `scripts/update_deps.sh` to change them. The script runs the tests
+before and after the change. It compares the two sets of failing tests and
+reports them. The update passes only if the set of failing tests after the
+change is equal to, or a subset of, the set before the change.
 
 ## Docker and CI
 
