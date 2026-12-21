@@ -8,7 +8,7 @@ from pinned source releases. FetchContent downloads them at configure time.
 You need these system packages:
 
 - build-essential (compiler and make)
-- cmake 3.16 or newer
+- cmake 3.20 or newer (needed for FetchContent and `ctest --test-dir`)
 - libblas-dev, liblapack-dev
 - zlib1g-dev
 - libxml2-dev, libfftw3-dev (OpenMM needs LibXml2 and FFTW)

@@ -48,11 +48,11 @@ pkg_status() {
 }
 
 have_cmake() { command -v cmake >/dev/null 2>&1; }
-# CMake >= 3.16 for FetchContent.
+# CMake >= 3.20 for FetchContent and ctest --test-dir.
 cmake_ok() {
     have_cmake || return 1
     cmake --version | awk 'NR==1 { split($3,a,"."); \
-        if (a[1]>3) exit 0; if (a[1]==3 && a[2]>=16) exit 0; exit 1 }'
+        if (a[1]>3) exit 0; if (a[1]==3 && a[2]>=20) exit 0; exit 1 }'
 }
 
 echo "System status:"
@@ -64,7 +64,7 @@ done
 
 if have_cmake; then
     v=$(cmake --version | awk 'NR==1{print $3}')
-    if cmake_ok; then s="ok"; else s="TOO OLD (need >= 3.16)"; fi
+    if cmake_ok; then s="ok"; else s="TOO OLD (need >= 3.20)"; fi
     printf '  %-18s %s\n' "cmake" "$v $s"
 else
     printf '  %-18s %s\n' "cmake" "MISSING"
@@ -105,13 +105,28 @@ if [ -z "$MISSING" ] && cmake_ok; then
     exit 0
 fi
 
-echo "Installing:$MISSING"
-case "$PKG_MANAGER" in
-    apt)
-        sudo apt-get update || exit 1
-        # shellcheck disable=SC2086
-        sudo apt-get install -y $MISSING || exit 1
-        ;;
-esac
+if [ -n "$MISSING" ]; then
+    echo "Installing:$MISSING"
+    case "$PKG_MANAGER" in
+        apt)
+            sudo apt-get update || exit 1
+            # shellcheck disable=SC2086
+            sudo apt-get install -y $MISSING || exit 1
+            ;;
+    esac
+else
+    echo "No missing packages to install."
+fi
+
+if ! cmake_ok; then
+    if have_cmake; then
+        v=$(cmake --version | awk 'NR==1{print $3}')
+        echo "ERROR: cmake $v is installed but too old. CMake >= 3.20 is required (ctest --test-dir needs it)." >&2
+        echo "Please upgrade cmake manually (e.g. pip install --upgrade cmake, snap, or the Kitware APT repo) and re-run this script." >&2
+    else
+        echo "ERROR: cmake is not installed and could not be installed automatically." >&2
+    fi
+    exit 1
+fi
 
 echo "Done. Configure with: cmake -S . -B build"
