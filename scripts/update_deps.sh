@@ -84,8 +84,8 @@ record_failing_tests() {
     # ctest may fail here; that is expected and recorded, not fatal.
     set +e
     ctest --test-dir "$2" --output-on-failure >"$TEST_LOG" 2>&1
-    set -e
     CTEST_EXIT=$?
+    set -e
     tail -20 "$TEST_LOG"
     # Parse the summary section: lines like "  2 - FailTest (Failed)".
     # Field 3 (whitespace-separated) is the test name.
