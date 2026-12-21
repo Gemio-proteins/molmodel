@@ -86,4 +86,4 @@ change is equal to, or a subset of, the set before the change.
   image build.
 - `.github/workflows/build.yml` builds and tests on pushes to `master`
   and `dev`, on pull requests, and on manual workflow_dispatch runs from
-  the Actions tab.
+  the Actions tab. It also runs the Docker smoke test.

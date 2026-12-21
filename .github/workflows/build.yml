@@ -1,10 +1,10 @@
 # Verify the pinned build on every push and pull request, and on manual
 # workflow_dispatch runs.
-# The job runs the full test suite with no exclusions. Exactly two tests
-# fail for known pre-existing reasons (TestNoseHooverThermostat,
+# The build job runs the full test suite with no exclusions. Exactly two
+# tests fail for known pre-existing reasons (TestNoseHooverThermostat,
 # TestPdb), so the job is red by design. The project owner verifies on
 # push that exactly those two tests are the failures. Any other failing
-# test means a real regression.
+# test means a real regression. A second job runs the Docker smoke test.
 name: build
 
 on:
@@ -42,3 +42,16 @@ jobs:
         # and TestPdb. The job is red by design; the owner verifies the
         # failing set on push. Any other failure is a regression.
         run: ctest --test-dir build --output-on-failure
+
+  docker-smoke-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t molmodel .
+
+      - name: Run smoke test
+        # The image CMD runs TestEthane, which does not need a visualizer
+        # and passes.
+        run: docker run --rm molmodel
