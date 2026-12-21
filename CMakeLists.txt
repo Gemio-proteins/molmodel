@@ -96,6 +96,10 @@ endif ()
 # Permit use of custom FindOpenMM and FindSimbody modules
 SET(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CMAKE_SOURCE_DIR}/cmake_modules")
 
+# Make all binaries go in the same directory. The test suite depends on
+# this: without it, ADD_TEST registers /TestName at the filesystem root.
+SET(BUILD_BINARY_DIR ${CMAKE_BINARY_DIR})
+
 # Find Simbody using the local FindSimbody.cmake if present.
 find_package(Simbody REQUIRED)
 find_package(OpenMM REQUIRED)
