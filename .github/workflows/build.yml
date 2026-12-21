@@ -1,6 +1,9 @@
 # Verify the pinned build on every push and pull request.
-# Fails when: a pinned tarball URL dies, a dependency update breaks the
-# build, or the test suite result changes.
+# The job runs the full test suite with no exclusions. Exactly two tests
+# fail for known pre-existing reasons (TestNoseHooverThermostat,
+# TestPdb), so the job is red by design. The project owner verifies on
+# push that exactly those two tests are the failures. Any other failing
+# test means a real regression.
 name: build
 
 on:
@@ -32,7 +35,8 @@ jobs:
         run: cmake --build build -j"$(nproc)"
 
       - name: Test
-        # The full suite runs. Two tests fail for known pre-existing
-        # reasons (TestNoseHooverThermostat, TestPdb); a fresh build passes
-        # 35 of 37 tests. Any other failure is a regression.
+        # The full suite runs with no exclusions and no -E filtering.
+        # Exactly two tests are expected to fail: TestNoseHooverThermostat
+        # and TestPdb. The job is red by design; the owner verifies the
+        # failing set on push. Any other failure is a regression.
         run: ctest --test-dir build --output-on-failure
