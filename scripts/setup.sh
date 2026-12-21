@@ -3,6 +3,8 @@
 # The three pinned libraries (Simbody, gemmi, OpenMM) are NOT installed here.
 # FetchContent downloads and builds them at CMake configure time.
 #
+# Works from any directory.
+#
 # Usage: scripts/setup.sh [--dry-run] [--help]
 #   --dry-run  Print the current system status only. Change nothing.
 #   --help     Show this help.
@@ -12,15 +14,14 @@ set -u
 MODE="apply"
 
 usage() {
-    sed -n '2,8p' "$0"
-    exit 0
+    sed -n '2,10p' "$0"
 }
 
 for arg in "$@"; do
     case "$arg" in
         --dry-run|-n) MODE="dry" ;;
-        --help|-h) usage ;;
-        *) echo "Unknown option: $arg"; usage ;;
+        --help|-h) usage; exit 0 ;;
+        *) echo "Unknown option: $arg" >&2; usage >&2; exit 2 ;;
     esac
 done
 

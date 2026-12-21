@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Update the pinned dependency versions in CMakeLists.txt.
+# Run from the repository root.
 #
 # The script builds and tests the project twice: once with the OLD pins
 # (the baseline), then with the NEW pins. Two tests fail for known
@@ -23,8 +24,7 @@ set -eu
 SIMBODY="" ; GEMMI="" ; OPENMM="" ; BUILD_DIR="build" ; RUN_TESTS=1
 
 usage() {
-    sed -n '2,18p' "$0"
-    exit 0
+    sed -n '2,20p' "$0"
 }
 
 while [ $# -gt 0 ]; do
@@ -34,8 +34,8 @@ while [ $# -gt 0 ]; do
         --openmm) OPENMM="$2"; shift 2 ;;
         --build-dir) BUILD_DIR="$2"; shift 2 ;;
         --no-test) RUN_TESTS=0; shift ;;
-        --help|-h) usage ;;
-        *) echo "Unknown option: $1"; usage ;;
+        --help|-h) usage; exit 0 ;;
+        *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
     esac
 done
 
@@ -75,6 +75,7 @@ set_pin() {
 if [ -z "$SIMBODY" ] && [ -z "$GEMMI" ] && [ -z "$OPENMM" ]; then
     echo "Nothing to update. Give at least one of --simbody, --gemmi, --openmm."
     usage
+    exit 0
 fi
 
 # Extract the failing test names from a ctest run.
