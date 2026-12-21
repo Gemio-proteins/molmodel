@@ -59,6 +59,8 @@ cmake_ok() {
 echo "System status:"
 echo "  package manager: $PKG_MANAGER"
 for p in $PKGS; do
+    # cmake has its own status line below, with the version check.
+    if [ "$p" = "cmake" ]; then continue; fi
     if pkg_status "$p"; then s="ok"; else s="MISSING"; fi
     printf '  %-18s %s\n' "$p" "$s"
 done
