@@ -1,0 +1,44 @@
+# Verify the pinned build on every push and pull request, and on manual
+# workflow_dispatch runs.
+# The job runs the full test suite with no exclusions. Exactly two tests
+# fail for known pre-existing reasons (TestNoseHooverThermostat,
+# TestPdb), so the job is red by design. The project owner verifies on
+# push that exactly those two tests are the failures. Any other failing
+# test means a real regression.
+name: build
+
+on:
+  push:
+    branches: [master, dev]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential cmake libblas-dev liblapack-dev \
+            zlib1g-dev libxml2-dev libfftw3-dev
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build -j"$(nproc)"
+
+      - name: Test
+        # The full suite runs with no exclusions and no -E filtering.
+        # Exactly two tests are expected to fail: TestNoseHooverThermostat
+        # and TestPdb. The job is red by design; the owner verifies the
+        # failing set on push. Any other failure is a regression.
+        run: ctest --test-dir build --output-on-failure

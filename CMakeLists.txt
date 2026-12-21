@@ -28,11 +28,14 @@
 # And there is no static version.
 #----------------------------------------------------
 
-CMAKE_MINIMUM_REQUIRED(VERSION 3.10)
+CMAKE_MINIMUM_REQUIRED(VERSION 3.21)
 
 function(GET_SIMBODY_VERSION VERTAG)
-    string(REGEX MATCH "[0-9].[0-9]" VERTAG_MATCHED ${VERTAG})
-    string(REGEX MATCHALL "[0-9]" SIMBODY_VER ${VERTAG_MATCHED})
+    string(REGEX MATCH "[0-9]+\\.[0-9]+" VERTAG_MATCHED ${VERTAG})
+    if (NOT VERTAG_MATCHED)
+        message(FATAL_ERROR "Unknown Simbody version string ${VERTAG}")
+    endif ()
+    string(REGEX MATCHALL "[0-9]+" SIMBODY_VER ${VERTAG_MATCHED})
 
     list(LENGTH SIMBODY_VER SIMBODY_VER_LEN)
     if (NOT ${SIMBODY_VER_LEN} EQUAL 2)
@@ -93,6 +96,16 @@ elseif (WIN32)
     set(CMAKE_INSTALL_BINDIR "bin")
 endif ()
 
+# Default install prefix. Without an explicit cache entry, OpenMM's CMakeLists
+# (fetched below) force-installs everything into /usr/local/openmm.
+if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
+    set(CMAKE_INSTALL_PREFIX /usr/local CACHE PATH
+        "Install path prefix, prepended onto install directories")
+endif()
+# Keep the flag false so fetched projects (OpenMM) do not treat the prefix
+# as still default and force their own value.
+set(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT FALSE)
+
 # Permit use of custom FindOpenMM and FindSimbody modules
 SET(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CMAKE_SOURCE_DIR}/cmake_modules")
 
@@ -100,10 +113,126 @@ SET(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CMAKE_SOURCE_DIR}/cmake_modules")
 # this: without it, ADD_TEST registers /TestName at the filesystem root.
 SET(BUILD_BINARY_DIR ${CMAKE_BINARY_DIR})
 
-# Find Simbody using the local FindSimbody.cmake if present.
-find_package(Simbody REQUIRED)
-find_package(OpenMM REQUIRED)
+# Dependencies come from pinned source releases through FetchContent.
+# Pins follow the historical recipe (branch update_build, scripts/setup.sh).
+# This block is the single source of truth for the three pins.
+# scripts/update_deps.sh edits these variables.
+set(MOLMODEL_SIMBODY_VERSION "3.9")
+set(MOLMODEL_GEMMI_VERSION "0.6.2")
+set(MOLMODEL_OPENMM_VERSION "8.6.1")
+# ZLIB stays a system package. zlib1g-dev is a small, stable dependency and
+# the baseline build used the system copy.
+include(FetchContent)
 find_package(ZLIB REQUIRED)
+
+FetchContent_Declare(simbody
+    URL https://github.com/simbody/simbody/archive/refs/tags/Simbody-${MOLMODEL_SIMBODY_VERSION}.tar.gz
+)
+FetchContent_Declare(gemmi
+    URL https://github.com/project-gemmi/gemmi/archive/refs/tags/v${MOLMODEL_GEMMI_VERSION}.tar.gz
+)
+FetchContent_Declare(openmm
+    URL https://github.com/openmm/openmm/archive/refs/tags/${MOLMODEL_OPENMM_VERSION}.tar.gz
+)
+
+# Simbody options. Keep the build small and shared, as in the recipe.
+set(SIMBODY_BUILD_SHARED_LIBS ON CACHE BOOL "" FORCE)
+set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
+set(INSTALL_DOCS OFF CACHE BOOL "" FORCE)
+FetchContent_MakeAvailable(simbody)
+
+# Simbody 3.9 force-overwrites the parent CMAKE_CXX_FLAGS_RELEASE and
+# CMAKE_C_FLAGS_RELEASE cache entries with its own values (-DNDEBUG -O2).
+# Restore the CMake defaults, so molmodel compiles with the same flags as a
+# build against a preinstalled Simbody (-O3 -DNDEBUG for Release).
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" AND CMAKE_BUILD_TYPE STREQUAL "Release")
+    set(CMAKE_CXX_FLAGS_RELEASE "-O3 -DNDEBUG" CACHE STRING
+        "Flags used by the C++ compiler during Release builds" FORCE)
+    set(CMAKE_C_FLAGS_RELEASE "-O3 -DNDEBUG" CACHE STRING
+        "Flags used by the C compiler during Release builds" FORCE)
+endif()
+
+# Map the fetched targets to the variables the rest of this file uses.
+set(Simbody_VERSION "${MOLMODEL_SIMBODY_VERSION}")
+set(Simbody_LIBRARIES SimTKcommon SimTKmath SimTKsimbody)
+set(Simbody_STATIC_LIBRARIES ${Simbody_LIBRARIES})
+set(Simbody_INCLUDE_DIR
+    ${simbody_SOURCE_DIR}/SimTKcommon/include
+    ${simbody_SOURCE_DIR}/SimTKmath/include
+    ${simbody_SOURCE_DIR}/Simbody/include
+)
+
+# gemmi options. The recipe builds a shared library without Python.
+set(USE_PYTHON OFF CACHE BOOL "" FORCE)
+set(BUILD_SHARED_LIBS ON CACHE BOOL "" FORCE)
+FetchContent_MakeAvailable(gemmi)
+
+# The gemmi target carries no interface include directories, so point the
+# existing GEMMI_DIR logic at the fetched source tree.
+set(GEMMI_DIR ${gemmi_SOURCE_DIR})
+# gemmi registers its own cpptest with add_test. The baseline test suite has
+# 37 molmodel tests, so keep gemmi's test out of the default ctest run.
+# EXCLUDE_FROM_ALL alone leaves the test listed as "Not Run". DISABLED marks
+# it as skipped. gemmi 0.6.2 calls add_test unconditionally (its CMakeLists
+# only has a bare enable_testing() at that point, guarded by neither
+# BUILD_TESTING nor include(CTest)), so a BUILD_TESTING dance cannot prevent
+# the registration. The DIRECTORY scope of set_property(TEST ...) requires
+# CMake 3.28 while this project's minimum is 3.21, so only use it where the
+# CMake version supports it. On CMake < 3.28 the suite counts 38 and gemmi's
+# cpptest may fail; build it with `cmake --build . --target cpptest` first
+# if it is run.
+if(TARGET cpptest)
+    if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.28)
+        set_property(TEST cpptest DIRECTORY ${gemmi_BINARY_DIR}
+            PROPERTY DISABLED ON)
+    else()
+        message(STATUS "CMake < 3.28: gemmi's cpptest stays enabled in the "
+            "test suite (set_property TEST ... DIRECTORY needs CMake 3.28)")
+    endif()
+endif()
+
+# OpenMM options. Examples, wrappers, tests, and plugins that molmodel does
+# not use are off. The Reference platform is part of libOpenMM; the optimized
+# CPU platform stays on.
+set(OPENMM_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(OPENMM_BUILD_PYTHON_WRAPPERS OFF CACHE BOOL "" FORCE)
+set(OPENMM_BUILD_C_AND_FORTRAN_WRAPPERS OFF CACHE BOOL "" FORCE)
+set(OPENMM_BUILD_AMOEBA_PLUGIN OFF CACHE BOOL "" FORCE)
+set(OPENMM_BUILD_RPMD_PLUGIN OFF CACHE BOOL "" FORCE)
+set(OPENMM_BUILD_DRUDE_PLUGIN OFF CACHE BOOL "" FORCE)
+set(OPENMM_BUILD_PME_PLUGIN OFF CACHE BOOL "" FORCE)
+# OpenMM adds its own cmake_modules directory to CMAKE_MODULE_PATH using
+# CMAKE_SOURCE_DIR. That path is wrong under FetchContent, and OpenMM's own
+# CMakeLists does INCLUDE(TargetArch) from it during configure, so the correct
+# directory must be on CMAKE_MODULE_PATH BEFORE MakeAvailable runs. The
+# openmm_SOURCE_DIR variable does not exist until after population, so use
+# the default FetchContent source location (no SOURCE_DIR override is set in
+# the declare above, so this is deterministic).
+set(OPENMM_MODULE_DIR ${CMAKE_BINARY_DIR}/_deps/openmm-src/cmake_modules)
+set(CMAKE_MODULE_PATH ${OPENMM_MODULE_DIR} ${CMAKE_MODULE_PATH})
+FetchContent_MakeAvailable(openmm)
+list(REMOVE_ITEM CMAKE_MODULE_PATH ${OPENMM_MODULE_DIR})
+# OpenMM sets -DIEEE_8087 on its serialization sources through a glob on
+# CMAKE_SOURCE_DIR. That path is wrong under FetchContent, so the flag never
+# reaches dtoa.cpp. Only dtoa.cpp uses this macro, so define it on the whole
+# OpenMM target instead.
+if(TARGET OpenMM)
+    set_target_properties(OpenMM PROPERTIES COMPILE_DEFINITIONS "IEEE_8087")
+endif()
+# OpenMM sees BUILD_TESTING=OFF above, so it skips its own tests. Restore it
+# so the molmodel test suite still builds.
+set(BUILD_TESTING ON CACHE BOOL "" FORCE)
+
+# Include directories and link target for the OpenMM plugin subdirectory.
+# The plugin code includes OpenMM API, serialization, and Lepton headers.
+set(OPENMM_FETCH_INCLUDE_DIRS
+    ${openmm_SOURCE_DIR}/openmmapi/include
+    ${openmm_SOURCE_DIR}/olla/include
+    ${openmm_SOURCE_DIR}/serialization/include
+    ${openmm_SOURCE_DIR}/platforms/reference/include
+    ${openmm_SOURCE_DIR}/libraries/lepton/include
+)
 
 GET_SIMBODY_VERSION(${Simbody_VERSION})
 
