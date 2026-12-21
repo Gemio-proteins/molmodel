@@ -31,8 +31,11 @@
 CMAKE_MINIMUM_REQUIRED(VERSION 3.21)
 
 function(GET_SIMBODY_VERSION VERTAG)
-    string(REGEX MATCH "[0-9].[0-9]" VERTAG_MATCHED ${VERTAG})
-    string(REGEX MATCHALL "[0-9]" SIMBODY_VER ${VERTAG_MATCHED})
+    string(REGEX MATCH "[0-9]+\\.[0-9]+" VERTAG_MATCHED ${VERTAG})
+    if (NOT VERTAG_MATCHED)
+        message(FATAL_ERROR "Unknown Simbody version string ${VERTAG}")
+    endif ()
+    string(REGEX MATCHALL "[0-9]+" SIMBODY_VER ${VERTAG_MATCHED})
 
     list(LENGTH SIMBODY_VER SIMBODY_VER_LEN)
     if (NOT ${SIMBODY_VER_LEN} EQUAL 2)
@@ -141,7 +144,7 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" AND CMAKE_BUILD_TYPE STREQUAL "Rele
 endif()
 
 # Map the fetched targets to the variables the rest of this file uses.
-set(Simbody_VERSION "3.9")
+set(Simbody_VERSION "${MOLMODEL_SIMBODY_VERSION}")
 set(Simbody_LIBRARIES SimTKcommon SimTKmath SimTKsimbody)
 set(Simbody_STATIC_LIBRARIES ${Simbody_LIBRARIES})
 set(Simbody_INCLUDE_DIR
