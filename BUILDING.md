@@ -31,7 +31,8 @@ Do not install Simbody, gemmi, or OpenMM yourself. The build fetches them.
 ## Build and test
 
 `scripts/setup.sh` does the whole job in one command: it installs the
-missing system packages, then configures and builds molmodel. The first run
+missing system packages, then calls `scripts/rebuild.sh` to configure
+and build molmodel. The first run
 downloads the three pinned libraries over the network and builds them.
 Later runs work offline. They reuse the copies in the build directory and
 rebuild only what changed:
@@ -47,6 +48,21 @@ run the test suite after a build:
 ctest --test-dir build --output-on-failure
 ```
 
+## Rebuild only
+
+`scripts/rebuild.sh` brings an existing build up to date. It reconfigures
+the build directory if needed (the configure step is cheap and
+incremental), then builds all targets. It does not install packages and
+does not run the tests. Use it when the packages are already in place and
+you only want to compile your changes. It works from any directory:
+
+```sh
+scripts/rebuild.sh
+```
+
+Use `scripts/setup.sh` for the first build or when packages may be
+missing. Use `scripts/rebuild.sh` for every later build.
+
 The full test suite runs. A fresh build passes 35 of 37 tests. Two tests
 fail for known pre-existing reasons:
 
@@ -56,7 +72,7 @@ fail for known pre-existing reasons:
 The command exits with a failure status. This is the expected result. Any
 other failing test is a new problem. Report it.
 
-When you change source files under `src/`, run `scripts/setup.sh` again.
+When you change source files under `src/`, run `scripts/rebuild.sh`.
 It rebuilds what changed. Then run the tests.
 
 Or use the helper script for tests only. It configures, builds, and runs
