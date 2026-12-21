@@ -31,7 +31,7 @@ COPY . /opt/molmodel
 # tarballs here, so the build needs network access.
 RUN cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && \
     cmake --build build -j"$(nproc)" && \
-    ctest --test-dir build --output-on-failure || true && \
+    ctest --test-dir build --output-on-failure && \
     cmake --install build && \
     ldconfig
 
