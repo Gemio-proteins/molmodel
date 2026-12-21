@@ -101,21 +101,25 @@ SET(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CMAKE_SOURCE_DIR}/cmake_modules")
 SET(BUILD_BINARY_DIR ${CMAKE_BINARY_DIR})
 
 # Dependencies come from pinned source releases through FetchContent.
-# Pins follow the historical recipe (branch update_build, scripts/setup.sh):
-# Simbody 3.9, gemmi 0.6.2, OpenMM 8.6.1.
+# Pins follow the historical recipe (branch update_build, scripts/setup.sh).
+# This block is the single source of truth for the three pins.
+# scripts/update_deps.sh edits these variables.
+set(MOLMODEL_SIMBODY_VERSION "3.9")
+set(MOLMODEL_GEMMI_VERSION "0.6.2")
+set(MOLMODEL_OPENMM_VERSION "8.6.1")
 # ZLIB stays a system package. zlib1g-dev is a small, stable dependency and
 # the baseline build used the system copy.
 include(FetchContent)
 find_package(ZLIB REQUIRED)
 
 FetchContent_Declare(simbody
-    URL https://github.com/simbody/simbody/archive/refs/tags/Simbody-3.9.tar.gz
+    URL https://github.com/simbody/simbody/archive/refs/tags/Simbody-${MOLMODEL_SIMBODY_VERSION}.tar.gz
 )
 FetchContent_Declare(gemmi
-    URL https://github.com/project-gemmi/gemmi/archive/refs/tags/v0.6.2.tar.gz
+    URL https://github.com/project-gemmi/gemmi/archive/refs/tags/v${MOLMODEL_GEMMI_VERSION}.tar.gz
 )
 FetchContent_Declare(openmm
-    URL https://github.com/openmm/openmm/archive/refs/tags/8.6.1.tar.gz
+    URL https://github.com/openmm/openmm/archive/refs/tags/${MOLMODEL_OPENMM_VERSION}.tar.gz
 )
 
 # Simbody options. Keep the build small and shared, as in the recipe.
