@@ -84,5 +84,6 @@ change is equal to, or a subset of, the set before the change.
 
   The full test suite runs in CI and with `scripts/test.sh`, not in the
   image build.
-- `.github/workflows/build.yml` builds and tests on every push and pull
-  request.
+- `.github/workflows/build.yml` builds and tests on pushes to `master`
+  and `dev`, on pull requests, and on manual workflow_dispatch runs from
+  the Actions tab.
