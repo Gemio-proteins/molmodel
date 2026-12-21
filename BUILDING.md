@@ -69,6 +69,16 @@ change is equal to, or a subset of, the set before the change.
 
 ## Docker and CI
 
-- `Dockerfile` builds the project in an ubuntu:24.04 image.
+- `Dockerfile` builds and installs the project in an ubuntu:24.04 image.
+  The image build does not run the test suite. The smoke test is to run
+  the container, which runs `TestEthane`:
+
+  ```sh
+  docker build -t molmodel .
+  docker run --rm molmodel
+  ```
+
+  The full test suite runs in CI and with `scripts/test.sh`, not in the
+  image build.
 - `.github/workflows/build.yml` builds and tests on every push and pull
   request.
