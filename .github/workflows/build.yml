@@ -32,6 +32,7 @@ jobs:
         run: cmake --build build -j"$(nproc)"
 
       - name: Test
-        # Two tests fail for known pre-existing reasons. Keep them out so the
-        # workflow reports only new regressions.
-        run: ctest --test-dir build --output-on-failure -E "TestNoseHooverThermostat|TestPdb"
+        # The full suite runs. Two tests fail for known pre-existing
+        # reasons (TestNoseHooverThermostat, TestPdb); a fresh build passes
+        # 35 of 37 tests. Any other failure is a regression.
+        run: ctest --test-dir build --output-on-failure
