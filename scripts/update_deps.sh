@@ -46,7 +46,8 @@ BUILD_JOBS="$(nproc 2>/dev/null || sysctl -n hw.ncpu)"
 NEW_BUILD_DIR="${BUILD_DIR}-updated"
 TEST_LOG="$(mktemp)"
 PIN_TMP="$(mktemp)"
-trap 'rm -f "$TEST_LOG" "$PIN_TMP"' EXIT
+# Single combined EXIT trap: removes temp files and warns about unfinished pin edits.
+trap 'rm -f "$TEST_LOG" "$PIN_TMP"; if [ -n "${PINS_EDITED:-}" ]; then echo "NOTE: pins in $CMAKELISTS were changed but the script did not finish. Revert with: git checkout -- $CMAKELISTS"; fi' EXIT
 
 # Read the OLD value of a pin from CMakeLists.txt.
 read_pin() {
@@ -125,10 +126,6 @@ if [ "$RUN_TESTS" -eq 1 ]; then
     record_failing_tests "before" "$BUILD_DIR"
     BEFORE_FAILING="$FAILING"
 fi
-
-# If a later configure/build failure aborts the script, the pins have
-# already been edited. Revert with: git checkout -- CMakeLists.txt
-trap 'if [ -n "${PINS_EDITED:-}" ]; then echo "NOTE: pins in $CMAKELISTS were changed but the script did not finish. Revert with: git checkout -- $CMAKELISTS"; fi' EXIT
 
 # Apply the NEW pins.
 [ -n "$SIMBODY" ] && set_pin MOLMODEL_SIMBODY_VERSION "$SIMBODY"
