@@ -84,8 +84,17 @@ record_failing_tests() {
     set +e
     ctest --test-dir "$2" --output-on-failure >"$TEST_LOG" 2>&1
     set -e
+    CTEST_EXIT=$?
     tail -20 "$TEST_LOG"
-    FAILING="$(sed -n '/The following tests FAILED:/,$p' "$TEST_LOG" | grep -oE 'Test +#[0-9]+: .+' | sed -E 's/Test +#[0-9]+: //' | awk '{print $1}' | sort)"
+    # Parse the summary section: lines like "  2 - FailTest (Failed)".
+    # Field 3 (whitespace-separated) is the test name.
+    FAILING="$(sed -n '/The following tests FAILED:/,$p' "$TEST_LOG" | grep -E '^[[:space:]]*[0-9]+ - [^ ]+ \(' | awk '{print $3}' | sort)"
+    # A nonzero exit with no parsed failures means ctest itself broke
+    # (crash, no tests found, empty output); never treat that as pass.
+    if [ "$CTEST_EXIT" -ne 0 ] && [ -z "$FAILING" ]; then
+        echo "ERROR: ctest exited with status $CTEST_EXIT but no failing tests were parsed; cannot verify."
+        exit 1
+    fi
 }
 
 show_set() {
@@ -117,10 +126,15 @@ if [ "$RUN_TESTS" -eq 1 ]; then
     BEFORE_FAILING="$FAILING"
 fi
 
+# If a later configure/build failure aborts the script, the pins have
+# already been edited. Revert with: git checkout -- CMakeLists.txt
+trap 'if [ -n "${PINS_EDITED:-}" ]; then echo "NOTE: pins in $CMAKELISTS were changed but the script did not finish. Revert with: git checkout -- $CMAKELISTS"; fi' EXIT
+
 # Apply the NEW pins.
 [ -n "$SIMBODY" ] && set_pin MOLMODEL_SIMBODY_VERSION "$SIMBODY"
 [ -n "$GEMMI" ] && set_pin MOLMODEL_GEMMI_VERSION "$GEMMI"
 [ -n "$OPENMM" ] && set_pin MOLMODEL_OPENMM_VERSION "$OPENMM"
+PINS_EDITED=1
 
 # The new tarballs must be downloaded, so configure into a fresh build
 # directory. A stale cache would keep the old downloaded sources.
@@ -155,6 +169,8 @@ if [ "$RUN_TESTS" -eq 1 ]; then
     fi
     echo "== Summary: PASS - no new test failures. =="
 else
-    echo "== Summary: build OK with the new pins, tests skipped (--no-test) =="
+    PINS_EDITED=""; # pins now match a finished run; no revert hint needed
+echo "== Summary: build OK with the new pins, tests skipped (--no-test) =="
 fi
+PINS_EDITED=""
 echo "Commit the $CMAKELISTS change if the summary is PASS."
