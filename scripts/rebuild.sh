@@ -16,7 +16,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD_DIR="$ROOT/build"
 
 usage() {
-    sed -n '2,9p' "$0"
+    sed -n '2,11p' "$0"
 }
 
 while [ $# -gt 0 ]; do

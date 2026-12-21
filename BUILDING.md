@@ -63,15 +63,6 @@ scripts/rebuild.sh
 Use `scripts/setup.sh` for the first build or when packages may be
 missing. Use `scripts/rebuild.sh` for every later build.
 
-The full test suite runs. A fresh build passes 35 of 37 tests. Two tests
-fail for known pre-existing reasons:
-
-- TestNoseHooverThermostat
-- TestPdb
-
-The command exits with a failure status. This is the expected result. Any
-other failing test is a new problem. Report it.
-
 When you change source files under `src/`, run `scripts/rebuild.sh`.
 It rebuilds what changed. Then run the tests.
 
@@ -81,6 +72,15 @@ the full test suite:
 ```sh
 scripts/test.sh
 ```
+
+The full test suite runs. A fresh build passes 35 of 37 tests. Two tests
+fail for known pre-existing reasons:
+
+- TestNoseHooverThermostat
+- TestPdb
+
+The command exits with a failure status. This is the expected result. Any
+other failing test is a new problem. Report it.
 
 A plain `cmake --install build` also installs the fetched dependency
 artifacts (SimTK, gemmi, OpenMM) into the prefix. Use

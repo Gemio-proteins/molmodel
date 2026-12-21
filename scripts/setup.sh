@@ -18,7 +18,7 @@ set -u
 MODE="apply"
 
 usage() {
-    sed -n '2,10p' "$0"
+    sed -n '2,14p' "$0"
 }
 
 for arg in "$@"; do
