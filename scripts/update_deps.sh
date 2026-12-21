@@ -22,6 +22,7 @@
 set -eu
 
 SIMBODY="" ; GEMMI="" ; OPENMM="" ; BUILD_DIR="build" ; RUN_TESTS=1
+SIMBODY_SET=0 ; GEMMI_SET=0 ; OPENMM_SET=0
 
 usage() {
     sed -n '2,20p' "$0"
@@ -29,15 +30,29 @@ usage() {
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --simbody) SIMBODY="$2"; shift 2 ;;
-        --gemmi) GEMMI="$2"; shift 2 ;;
-        --openmm) OPENMM="$2"; shift 2 ;;
+        --simbody) [ $# -ge 2 ] || { echo "ERROR: --simbody needs a value" >&2; exit 2; }; SIMBODY="$2"; SIMBODY_SET=1; shift 2 ;;
+        --gemmi) [ $# -ge 2 ] || { echo "ERROR: --gemmi needs a value" >&2; exit 2; }; GEMMI="$2"; GEMMI_SET=1; shift 2 ;;
+        --openmm) [ $# -ge 2 ] || { echo "ERROR: --openmm needs a value" >&2; exit 2; }; OPENMM="$2"; OPENMM_SET=1; shift 2 ;;
         --build-dir) BUILD_DIR="$2"; shift 2 ;;
         --no-test) RUN_TESTS=0; shift ;;
         --help|-h) usage; exit 0 ;;
         *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
     esac
 done
+
+# A version must start with a digit and use only digits, letters,
+# dots and hyphens. This blocks sed metacharacters (| \ &) and empty values.
+check_ver() {
+    # check_ver <label> <value>
+    case "$2" in
+        "") echo "ERROR: empty version for --$1" >&2; exit 2 ;;
+        *[!0-9A-Za-z.-]*|[!0-9]*) echo "ERROR: invalid version '$2' for --$1 (use digits, letters, dots, hyphens; start with a digit)" >&2; exit 2 ;;
+    esac
+}
+
+[ "$SIMBODY_SET" -eq 1 ] && check_ver simbody "$SIMBODY"
+[ "$GEMMI_SET" -eq 1 ] && check_ver gemmi "$GEMMI"
+[ "$OPENMM_SET" -eq 1 ] && check_ver openmm "$OPENMM"
 
 CMAKELISTS="CMakeLists.txt"
 [ -f "$CMAKELISTS" ] || { echo "ERROR: run from the repository root."; exit 1; }
@@ -61,18 +76,25 @@ OLD_GEMMI="$(read_pin MOLMODEL_GEMMI_VERSION)"
 OLD_OPENMM="$(read_pin MOLMODEL_OPENMM_VERSION)"
 
 set_pin() {
-    # set_pin <var-name> <new-value>. Portable in-place edit: BSD/macOS
+    # set_pin <var-name> <new-value>
+    check_ver "$1" "$2"
+    # Portable in-place edit: BSD/macOS
     # sed needs an argument after -i, so write to a temp file and mv.
     if grep -q "set($1 \"[^\"]*\")" "$CMAKELISTS"; then
         sed "s|set($1 \"[^\"]*\")|set($1 \"$2\")|" "$CMAKELISTS" > "$PIN_TMP" && mv "$PIN_TMP" "$CMAKELISTS"
-        echo "Set $1 to $2"
+        # Verify the new pin landed; otherwise the edit failed silently.
+        if ! grep -qF "set($1 \"$2\")" "$CMAKELISTS"; then
+            echo "ERROR: pin $1 was not set to '$2'. Revert with: git checkout -- $CMAKELISTS" >&2
+            exit 1
+        fi
+        echo "Set $1 to $2 (verified)"
     else
         echo "ERROR: pin $1 not found in $CMAKELISTS"
         exit 1
     fi
 }
 
-if [ -z "$SIMBODY" ] && [ -z "$GEMMI" ] && [ -z "$OPENMM" ]; then
+if [ "$SIMBODY_SET" -eq 0 ] && [ "$GEMMI_SET" -eq 0 ] && [ "$OPENMM_SET" -eq 0 ]; then
     echo "Nothing to update. Give at least one of --simbody, --gemmi, --openmm."
     usage
     exit 0
