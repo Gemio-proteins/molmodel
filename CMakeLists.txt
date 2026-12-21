@@ -125,6 +125,17 @@ set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
 set(INSTALL_DOCS OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(simbody)
 
+# Simbody 3.9 force-overwrites the parent CMAKE_CXX_FLAGS_RELEASE and
+# CMAKE_C_FLAGS_RELEASE cache entries with its own values (-DNDEBUG -O2).
+# Restore the CMake defaults, so molmodel compiles with the same flags as a
+# build against a preinstalled Simbody (-O3 -DNDEBUG for Release).
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" AND CMAKE_BUILD_TYPE STREQUAL "Release")
+    set(CMAKE_CXX_FLAGS_RELEASE "-O3 -DNDEBUG" CACHE STRING
+        "Flags used by the C++ compiler during Release builds" FORCE)
+    set(CMAKE_C_FLAGS_RELEASE "-O3 -DNDEBUG" CACHE STRING
+        "Flags used by the C compiler during Release builds" FORCE)
+endif()
+
 # Map the fetched targets to the variables the rest of this file uses.
 set(Simbody_VERSION "3.9")
 set(Simbody_LIBRARIES SimTKcommon SimTKmath SimTKsimbody)
@@ -145,9 +156,11 @@ FetchContent_MakeAvailable(gemmi)
 set(GEMMI_DIR ${gemmi_SOURCE_DIR})
 # gemmi registers its own cpptest with add_test. The baseline test suite has
 # 37 molmodel tests, so keep gemmi's test out of the default ctest run.
+# EXCLUDE_FROM_ALL alone leaves the test listed as "Not Run". DISABLED marks
+# it as skipped.
 if(TARGET cpptest)
     set_property(TEST cpptest DIRECTORY ${gemmi_BINARY_DIR}
-        PROPERTY EXCLUDE_FROM_ALL ON)
+        PROPERTY DISABLED ON)
 endif()
 
 # OpenMM options. Examples, wrappers, tests, and plugins that molmodel does
