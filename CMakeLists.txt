@@ -28,7 +28,7 @@
 # And there is no static version.
 #----------------------------------------------------
 
-CMAKE_MINIMUM_REQUIRED(VERSION 3.20)
+CMAKE_MINIMUM_REQUIRED(VERSION 3.21)
 
 function(GET_SIMBODY_VERSION VERTAG)
     string(REGEX MATCH "[0-9].[0-9]" VERTAG_MATCHED ${VERTAG})

@@ -8,7 +8,7 @@ from pinned source releases. FetchContent downloads them at configure time.
 You need these system packages:
 
 - build-essential (compiler and make)
-- cmake 3.20 or newer (needed for FetchContent and `ctest --test-dir`)
+- cmake 3.21 or newer (needed for FetchContent, `ctest --test-dir`, and the fetched Simbody 3.9, which requires 3.21)
 - libblas-dev, liblapack-dev
 - zlib1g-dev
 - libxml2-dev, libfftw3-dev (OpenMM needs LibXml2 and FFTW)

@@ -48,7 +48,7 @@ pkg_status() {
 }
 
 have_cmake() { command -v cmake >/dev/null 2>&1; }
-# CMake >= 3.20 for FetchContent and ctest --test-dir.
+# CMake >= 3.21 for FetchContent, ctest --test-dir, and Simbody 3.9.
 cmake_ok() {
     have_cmake || return 1
     cmake --version | awk 'NR==1 { split($3,a,"."); \
@@ -64,7 +64,7 @@ done
 
 if have_cmake; then
     v=$(cmake --version | awk 'NR==1{print $3}')
-    if cmake_ok; then s="ok"; else s="TOO OLD (need >= 3.20)"; fi
+    if cmake_ok; then s="ok"; else s="TOO OLD (need >= 3.21)"; fi
     printf '  %-18s %s\n' "cmake" "$v $s"
 else
     printf '  %-18s %s\n' "cmake" "MISSING"
@@ -121,7 +121,7 @@ fi
 if ! cmake_ok; then
     if have_cmake; then
         v=$(cmake --version | awk 'NR==1{print $3}')
-        echo "ERROR: cmake $v is installed but too old. CMake >= 3.20 is required (ctest --test-dir needs it)." >&2
+        echo "ERROR: cmake $v is installed but too old. CMake >= 3.21 is required (ctest --test-dir needs it, and fetched Simbody 3.9 declares cmake_minimum_required(VERSION 3.21))." >&2
         echo "Please upgrade cmake manually (e.g. pip install --upgrade cmake, snap, or the Kitware APT repo) and re-run this script." >&2
     else
         echo "ERROR: cmake is not installed and could not be installed automatically." >&2
