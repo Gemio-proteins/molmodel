@@ -181,21 +181,23 @@ set(OPENMM_BUILD_RPMD_PLUGIN OFF CACHE BOOL "" FORCE)
 set(OPENMM_BUILD_DRUDE_PLUGIN OFF CACHE BOOL "" FORCE)
 set(OPENMM_BUILD_PME_PLUGIN OFF CACHE BOOL "" FORCE)
 # OpenMM adds its own cmake_modules directory to CMAKE_MODULE_PATH using
-# CMAKE_SOURCE_DIR. That path is wrong under FetchContent, so add OpenMM's
-# module directory here and remove it afterwards.
-FetchContent_Populate(openmm)
-set(OPENMM_MODULE_DIR ${openmm_SOURCE_DIR}/cmake_modules)
+# CMAKE_SOURCE_DIR. That path is wrong under FetchContent, and OpenMM's own
+# CMakeLists does INCLUDE(TargetArch) from it during configure, so the correct
+# directory must be on CMAKE_MODULE_PATH BEFORE MakeAvailable runs. The
+# openmm_SOURCE_DIR variable does not exist until after population, so use
+# the default FetchContent source location (no SOURCE_DIR override is set in
+# the declare above, so this is deterministic).
+set(OPENMM_MODULE_DIR ${CMAKE_BINARY_DIR}/_deps/openmm-src/cmake_modules)
 set(CMAKE_MODULE_PATH ${OPENMM_MODULE_DIR} ${CMAKE_MODULE_PATH})
+FetchContent_MakeAvailable(openmm)
+list(REMOVE_ITEM CMAKE_MODULE_PATH ${OPENMM_MODULE_DIR})
 # OpenMM sets -DIEEE_8087 on its serialization sources through a glob on
 # CMAKE_SOURCE_DIR. That path is wrong under FetchContent, so the flag never
 # reaches dtoa.cpp. Only dtoa.cpp uses this macro, so define it on the whole
 # OpenMM target instead.
-add_subdirectory(${openmm_SOURCE_DIR} ${openmm_BINARY_DIR})
 if(TARGET OpenMM)
     set_target_properties(OpenMM PROPERTIES COMPILE_DEFINITIONS "IEEE_8087")
 endif()
-list(REMOVE_ITEM CMAKE_MODULE_PATH ${OPENMM_MODULE_DIR})
-
 # OpenMM sees BUILD_TESTING=OFF above, so it skips its own tests. Restore it
 # so the molmodel test suite still builds.
 set(BUILD_TESTING ON CACHE BOOL "" FORCE)
