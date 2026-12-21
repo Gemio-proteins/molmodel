@@ -1,0 +1,7 @@
+build/
+build-fc/
+build-baseline-check/
+third_party/
+logs/
+.git/
+.DS_Store
