@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# Check or install the system packages molmodel needs.
-# The three pinned libraries (Simbody, gemmi, OpenMM) are NOT installed here.
-# FetchContent downloads and builds them at CMake configure time.
+# Prepare the system and build molmodel.
+#
+# Phase 1 checks or installs the system packages molmodel needs.
+# Phase 2 configures and builds molmodel. The three pinned libraries
+# (Simbody, gemmi, OpenMM) are downloaded and built by FetchContent
+# during the configure step. Later runs skip the downloads and only
+# rebuild what changed, so they work offline.
 #
 # Works from any directory.
 #
@@ -103,10 +107,6 @@ MISSING=""
 for p in $PKGS; do
     pkg_status "$p" || MISSING="$MISSING $p"
 done
-if [ -z "$MISSING" ] && cmake_ok; then
-    echo "All prerequisites present. Nothing to do."
-    exit 0
-fi
 
 if [ -n "$MISSING" ]; then
     echo "Installing:$MISSING"
@@ -132,4 +132,27 @@ if ! cmake_ok; then
     exit 1
 fi
 
-echo "Done. Configure with: cmake -S . -B build"
+# --- Phase 2: configure and build molmodel. ---
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+BUILD_DIR="$ROOT/build"
+
+# A cache created from a different source or build location is unusable.
+# Remove it so the configure can start fresh.
+if [ -f "$BUILD_DIR/CMakeCache.txt" ]; then
+    cached_home="$(sed -n 's/^CMAKE_HOME_DIRECTORY:INTERNAL=//p' "$BUILD_DIR/CMakeCache.txt" | head -1)"
+    if [ -n "$cached_home" ] && [ "$cached_home" != "$ROOT" ]; then
+        echo "Removing stale build cache from another location: $cached_home"
+        rm -rf "$BUILD_DIR"
+    fi
+fi
+
+echo
+echo "Building molmodel in $ROOT (FetchContent downloads the pinned libraries on the first run):"
+cmake -S "$ROOT" -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Release || exit 1
+cmake --build "$BUILD_DIR" -j"$(nproc 2>/dev/null || sysctl -n hw.ncpu)" || exit 1
+
+echo
+echo "Build finished. The build directory holds the libraries and test binaries."
+echo "To run the test suite:"
+echo "    ctest --test-dir $BUILD_DIR --output-on-failure"

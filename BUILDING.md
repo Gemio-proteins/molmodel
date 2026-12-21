@@ -28,11 +28,22 @@ scripts/setup.sh
 
 Do not install Simbody, gemmi, or OpenMM yourself. The build fetches them.
 
-## Configure, build, and test
+## Build and test
+
+`scripts/setup.sh` does the whole job in one command: it installs the
+missing system packages, then configures and builds molmodel. The first run
+downloads the three pinned libraries over the network and builds them.
+Later runs work offline. They reuse the copies in the build directory and
+rebuild only what changed:
 
 ```sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j$(nproc)
+scripts/setup.sh
+```
+
+The build directory `build/` holds the libraries and the test binaries. To
+run the test suite after a build:
+
+```sh
 ctest --test-dir build --output-on-failure
 ```
 
@@ -45,8 +56,11 @@ fail for known pre-existing reasons:
 The command exits with a failure status. This is the expected result. Any
 other failing test is a new problem. Report it.
 
-Or use the helper script. It configures, builds, and runs the full test
-suite:
+When you change source files under `src/`, run `scripts/setup.sh` again.
+It rebuilds what changed. Then run the tests.
+
+Or use the helper script for tests only. It configures, builds, and runs
+the full test suite:
 
 ```sh
 scripts/test.sh
