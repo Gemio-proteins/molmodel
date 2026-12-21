@@ -52,7 +52,7 @@ have_cmake() { command -v cmake >/dev/null 2>&1; }
 cmake_ok() {
     have_cmake || return 1
     cmake --version | awk 'NR==1 { split($3,a,"."); \
-        if (a[1]>3) exit 0; if (a[1]==3 && a[2]>=20) exit 0; exit 1 }'
+        if (a[1]>3) exit 0; if (a[1]==3 && a[2]>=21) exit 0; exit 1 }'
 }
 
 echo "System status:"
