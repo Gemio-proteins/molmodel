@@ -143,6 +143,12 @@ FetchContent_MakeAvailable(gemmi)
 # The gemmi target carries no interface include directories, so point the
 # existing GEMMI_DIR logic at the fetched source tree.
 set(GEMMI_DIR ${gemmi_SOURCE_DIR})
+# gemmi registers its own cpptest with add_test. The baseline test suite has
+# 37 molmodel tests, so keep gemmi's test out of the default ctest run.
+if(TARGET cpptest)
+    set_property(TEST cpptest DIRECTORY ${gemmi_BINARY_DIR}
+        PROPERTY EXCLUDE_FROM_ALL ON)
+endif()
 
 # OpenMM options. Examples, wrappers, tests, and plugins that molmodel does
 # not use are off. The Reference platform is part of libOpenMM; the optimized
