@@ -52,6 +52,10 @@ suite:
 scripts/test.sh
 ```
 
+A plain `cmake --install build` also installs the fetched dependency
+artifacts (SimTK, gemmi, OpenMM) into the prefix. Use
+`-DCMAKE_INSTALL_PREFIX` to choose a different location.
+
 ## Pinned dependency versions
 
 | Library | Version | Pin |

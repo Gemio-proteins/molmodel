@@ -96,6 +96,16 @@ elseif (WIN32)
     set(CMAKE_INSTALL_BINDIR "bin")
 endif ()
 
+# Default install prefix. Without an explicit cache entry, OpenMM's CMakeLists
+# (fetched below) force-installs everything into /usr/local/openmm.
+if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
+    set(CMAKE_INSTALL_PREFIX /usr/local CACHE PATH
+        "Install path prefix, prepended onto install directories")
+endif()
+# Keep the flag false so fetched projects (OpenMM) do not treat the prefix
+# as still default and force their own value.
+set(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT FALSE)
+
 # Permit use of custom FindOpenMM and FindSimbody modules
 SET(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CMAKE_SOURCE_DIR}/cmake_modules")
 
