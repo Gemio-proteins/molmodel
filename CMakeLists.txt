@@ -140,6 +140,10 @@ set(USE_PYTHON OFF CACHE BOOL "" FORCE)
 set(BUILD_SHARED_LIBS ON CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(gemmi)
 
+# The gemmi target carries no interface include directories, so point the
+# existing GEMMI_DIR logic at the fetched source tree.
+set(GEMMI_DIR ${gemmi_SOURCE_DIR})
+
 # OpenMM options. Examples, wrappers, tests, and plugins that molmodel does
 # not use are off. The Reference platform is part of libOpenMM; the optimized
 # CPU platform stays on.
@@ -156,9 +160,14 @@ set(OPENMM_BUILD_PME_PLUGIN OFF CACHE BOOL "" FORCE)
 FetchContent_Populate(openmm)
 set(OPENMM_MODULE_DIR ${openmm_SOURCE_DIR}/cmake_modules)
 set(CMAKE_MODULE_PATH ${OPENMM_MODULE_DIR} ${CMAKE_MODULE_PATH})
-# Direct add_subdirectory call. FetchContent_MakeAvailable skips the
-# subdirectory after a manual Populate call.
+# OpenMM sets -DIEEE_8087 on its serialization sources through a glob on
+# CMAKE_SOURCE_DIR. That path is wrong under FetchContent, so the flag never
+# reaches dtoa.cpp. Only dtoa.cpp uses this macro, so define it on the whole
+# OpenMM target instead.
 add_subdirectory(${openmm_SOURCE_DIR} ${openmm_BINARY_DIR})
+if(TARGET OpenMM)
+    set_target_properties(OpenMM PROPERTIES COMPILE_DEFINITIONS "IEEE_8087")
+endif()
 list(REMOVE_ITEM CMAKE_MODULE_PATH ${OPENMM_MODULE_DIR})
 
 # OpenMM sees BUILD_TESTING=OFF above, so it skips its own tests. Restore it
