@@ -16,6 +16,14 @@
 
 @PACKAGE_INIT@
 
+# The exported targets in MolmodelTargets.cmake reference the Simbody and
+# gemmi library targets, so those packages must be loaded first. They were
+# built and installed into the same prefix as molmodel (FetchContent), so a
+# single CMAKE_PREFIX_PATH pointing at the prefix resolves both.
+include(CMakeFindDependencyMacro)
+find_dependency(Simbody CONFIG)
+find_dependency(gemmi CONFIG)
+
 set_and_check(@PKG_NAME@_ROOT_DIR
               "@PACKAGE_CMAKE_INSTALL_PREFIX@")
 

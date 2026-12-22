@@ -171,6 +171,35 @@ FetchContent_MakeAvailable(gemmi)
 # The gemmi target carries no interface include directories, so point the
 # existing GEMMI_DIR logic at the fetched source tree.
 set(GEMMI_DIR ${gemmi_SOURCE_DIR})
+
+# gemmi's install exports its library under the namespaced name gemmi::gemmi_cpp,
+# so the molmodel export must reference that name for downstream consumers to
+# resolve it through find_dependency(gemmi CONFIG) in MolmodelConfig.cmake.
+# FetchContent exposes the same library under the bare name gemmi_cpp; add the
+# namespaced alias so the exported interface uses the installed name.
+if (TARGET gemmi_cpp AND NOT TARGET gemmi::gemmi_cpp)
+    add_library(gemmi::gemmi_cpp ALIAS gemmi_cpp)
+endif ()
+
+# Install location of the molmodel headers, needed by both the install(FILES)
+# rules further down and the $<INSTALL_INTERFACE> usage requirement on the
+# library targets. On Windows, install include files into the base include
+# folder since it's a sandbox.
+if (WIN32)
+    set(MOLMODEL_INCLUDE_INSTALL_DIR ${CMAKE_INSTALL_INCLUDEDIR})
+else ()
+    set(MOLMODEL_INCLUDE_INSTALL_DIR ${CMAKE_INSTALL_INCLUDEDIR}/molmodel)
+endif ()
+
+# Usage requirements shared by the library targets. Simbody headers are part
+# of the molmodel public API, so the fetched Simbody targets go on the PUBLIC
+# interface; downstream consumers resolve them through find_dependency(Simbody
+# CONFIG) in MolmodelConfig.cmake (Simbody's installed export provides the
+# same unnamespaced SimTKcommon/SimTKmath/SimTKsimbody target names). The
+# gemmi alias above resolves to gemmi::gemmi_cpp, the name gemmi's own
+# installed export provides. zlib stays PRIVATE: consumers never include its
+# headers through molmodel.
+set(MOLMODEL_PUBLIC_LINK_LIBS SimTKcommon SimTKmath SimTKsimbody gemmi::gemmi_cpp)
 # gemmi registers its own cpptest with add_test. The baseline test suite has
 # 37 molmodel tests, so keep gemmi's test out of the default ctest run.
 # EXCLUDE_FROM_ALL alone leaves the test listed as "Not Run". DISABLED marks
@@ -473,20 +502,30 @@ if (BUILD_SHARED_LIBRARIES)
     )
     target_compile_definitions(${SHARED_TARGET} PRIVATE -DSimTK_MOLMODEL_BUILDING_SHARED_LIBRARY)
 
+    # Both dirs are needed on the build interface: include/ resolves
+    # "SimTKmolmodel.h" and "molmodel/internal/..."; include/molmodel matches
+    # the installed layout, where the umbrella headers land in include/molmodel/
+    # and the API headers in include/molmodel/molmodel/.
+    target_include_directories(${SHARED_TARGET} SYSTEM PUBLIC
+        $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
+        $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include/molmodel>
+        $<INSTALL_INTERFACE:${MOLMODEL_INCLUDE_INSTALL_DIR}>
+    )
+
     if (WIN32)
         target_link_libraries(
             ${SHARED_TARGET}
+            PUBLIC ${MOLMODEL_PUBLIC_LINK_LIBS}
             PRIVATE ${SIMBODY_FIXED_LIBS}
             PRIVATE ${ZLIB_LIBRARIES}
             PRIVATE ws2_32
-            PRIVATE gemmi_cpp
         )
     else ()
         target_link_libraries(
             ${SHARED_TARGET}
+            PUBLIC ${MOLMODEL_PUBLIC_LINK_LIBS}
             PRIVATE ${SIMBODY_FIXED_LIBS}
             PRIVATE ${ZLIB_LIBRARIES}
-            PRIVATE gemmi_cpp
         )
     endif ()
 
@@ -513,20 +552,26 @@ if (BUILD_STATIC_LIBRARIES)
     )
     target_compile_definitions(${STATIC_TARGET} PRIVATE -DSimTK_MOLMODEL_BUILDING_STATIC_LIBRARY -DSimTK_USE_STATIC_LIBRARIES)
 
+    target_include_directories(${STATIC_TARGET} SYSTEM PUBLIC
+        $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
+        $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include/molmodel>
+        $<INSTALL_INTERFACE:${MOLMODEL_INCLUDE_INSTALL_DIR}>
+    )
+
     if (WIN32)
         target_link_libraries(
             ${STATIC_TARGET}
+            PUBLIC ${MOLMODEL_PUBLIC_LINK_LIBS}
             PRIVATE ${SIMBODY_FIXED_STATIC_LIBS}
             PRIVATE ${ZLIB_LIBRARIES}
             PRIVATE ws2_32
-            PRIVATE gemmi_cpp
         )
     else ()
         target_link_libraries(
             ${STATIC_TARGET}
+            PUBLIC ${MOLMODEL_PUBLIC_LINK_LIBS}
             PRIVATE ${SIMBODY_FIXED_STATIC_LIBS}
             PRIVATE ${ZLIB_LIBRARIES}
-            PRIVATE gemmi_cpp
         )
     endif ()
 
@@ -545,14 +590,8 @@ IF(BUILD_TESTING)
     ADD_SUBDIRECTORY(tests)
 ENDIF()
 
-if (WIN32)
-    # Install include files into base include folder since it's a sandbox
-    set(MOLMODEL_INCLUDE_INSTALL_DIR ${CMAKE_INSTALL_INCLUDEDIR})
-else ()
-    # Install include files in simbody subfolder to avoid polluting the
-    # global build folder
-    set(MOLMODEL_INCLUDE_INSTALL_DIR ${CMAKE_INSTALL_INCLUDEDIR}/molmodel)
-endif ()
+# MOLMODEL_INCLUDE_INSTALL_DIR is set next to the GEMMI_DIR logic above, where
+# the library targets consume it for their $<INSTALL_INTERFACE> include dirs.
 
 INCLUDE(ApiDoxygen.cmake)
 # libraries are installed from their subdirectories; headers here
