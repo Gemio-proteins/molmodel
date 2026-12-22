@@ -120,6 +120,12 @@ SET(BUILD_BINARY_DIR ${CMAKE_BINARY_DIR})
 set(MOLMODEL_SIMBODY_VERSION "3.9")
 set(MOLMODEL_GEMMI_VERSION "0.6.2")
 set(MOLMODEL_OPENMM_VERSION "8.6.1")
+# Byte-verified SHA256 of each pinned tarball, computed from the exact URLs
+# below. Update these whenever a version variable changes; they must match
+# the pinned versions or configure fails with a hash mismatch.
+set(MOLMODEL_SIMBODY_SHA256 5fd6fd811e4654556849c554150ebdcbdc4b2dcc166733253653700ce0fbc032)
+set(MOLMODEL_GEMMI_SHA256 d225548ddf4289d7adb9a0cce725cf4853474b9903399080f4770c77d4c18929)
+set(MOLMODEL_OPENMM_SHA256 4faf6c59ef42568536f5305169ff932b8e464900ccf31035169c288c291ef529)
 # ZLIB stays a system package. zlib1g-dev is a small, stable dependency and
 # the baseline build used the system copy.
 include(FetchContent)
@@ -127,12 +133,15 @@ find_package(ZLIB REQUIRED)
 
 FetchContent_Declare(simbody
     URL https://github.com/simbody/simbody/archive/refs/tags/Simbody-${MOLMODEL_SIMBODY_VERSION}.tar.gz
+    URL_HASH SHA256=${MOLMODEL_SIMBODY_SHA256}
 )
 FetchContent_Declare(gemmi
     URL https://github.com/project-gemmi/gemmi/archive/refs/tags/v${MOLMODEL_GEMMI_VERSION}.tar.gz
+    URL_HASH SHA256=${MOLMODEL_GEMMI_SHA256}
 )
 FetchContent_Declare(openmm
     URL https://github.com/openmm/openmm/archive/refs/tags/${MOLMODEL_OPENMM_VERSION}.tar.gz
+    URL_HASH SHA256=${MOLMODEL_OPENMM_SHA256}
 )
 
 # Simbody options. Keep the build small and shared, as in the recipe.
