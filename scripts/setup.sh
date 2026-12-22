@@ -46,28 +46,28 @@ elif command -v brew >/dev/null 2>&1; then
     PKG_MANAGER="brew"
 else
     echo "ERROR: no supported package manager found (apt, dnf/yum, pacman, apk, brew)."
-    echo "Install these packages by hand: a C/C++ compiler, cmake, BLAS, LAPACK, zlib, libxml2, fftw."
+    echo "Install these packages by hand: a C/C++ compiler, cmake, BLAS, LAPACK, zlib."
     exit 1
 fi
 
 case "$PKG_MANAGER" in
     apt)
-        PKGS="build-essential cmake libblas-dev liblapack-dev zlib1g-dev libxml2-dev libfftw3-dev"
+        PKGS="build-essential cmake libblas-dev liblapack-dev zlib1g-dev"
         ;;
     dnf)
-        PKGS="gcc-c++ cmake blas-devel lapack-devel zlib-devel libxml2-devel fftw-devel"
+        PKGS="gcc-c++ cmake blas-devel lapack-devel zlib-devel"
         ;;
     pacman)
-        PKGS="base-devel cmake blas lapack zlib libxml2 fftw"
+        PKGS="base-devel cmake blas lapack zlib"
         ;;
     apk)
         # No separate lapack package on Alpine; openblas provides both.
-        PKGS="build-base cmake openblas-dev zlib-dev libxml2-dev fftw-dev"
+        PKGS="build-base cmake openblas-dev zlib-dev"
         ;;
     brew)
         # macOS supplies BLAS/LAPACK through the Accelerate framework, and
         # the compiler comes with the Xcode command line tools.
-        PKGS="cmake zlib libxml2 libffi fftw"
+        PKGS="cmake zlib"
         ;;
 esac
 

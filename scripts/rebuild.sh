@@ -47,9 +47,9 @@ echo "Build finished. The build directory holds the libraries and test binaries.
 # link your own programs against the installed libraries.
 case "$(uname -s)" in
     Darwin)
-        echo "On macOS, the dependency shared libraries (libOpenMM.dylib and others) are in:"
-        echo "    $BUILD_DIR"
-        echo "If a program cannot find them at run time, add that directory to DYLD_LIBRARY_PATH."
+        echo "On macOS, OpenMM, gemmi and molmodel dylibs are in: $BUILD_DIR."
+        echo "The SimTK dylibs are in: $BUILD_DIR/_deps/simbody-build."
+        echo "If a program cannot find them at run time, add both directories to DYLD_LIBRARY_PATH."
         ;;
     CYGWIN*|MSYS*|MINGW*)
         echo "On Windows, the import library is OpenMM.lib in the build directory."
