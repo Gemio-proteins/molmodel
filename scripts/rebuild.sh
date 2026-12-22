@@ -41,5 +41,22 @@ cmake --build "$BUILD_DIR" -j"$(nproc 2>/dev/null || sysctl -n hw.ncpu)" || exit
 
 echo
 echo "Build finished. The build directory holds the libraries and test binaries."
+
+# Platform-specific run-time hints. The build tree binaries locate the
+# dependency libraries through RPATH, so these notes only matter if you
+# link your own programs against the installed libraries.
+case "$(uname -s)" in
+    Darwin)
+        echo "On macOS, the dependency shared libraries (libOpenMM.dylib and others) are in:"
+        echo "    $BUILD_DIR"
+        echo "If a program cannot find them at run time, add that directory to DYLD_LIBRARY_PATH."
+        ;;
+    CYGWIN*|MSYS*|MINGW*)
+        echo "On Windows, the import library is OpenMM.lib in the build directory."
+        echo "Before running the tests, put the dependency DLLs on PATH:"
+        echo "    export PATH=\"$BUILD_DIR:\$PATH\""
+        ;;
+esac
+
 echo "To run the test suite:"
 echo "    ctest --test-dir $BUILD_DIR --output-on-failure"
