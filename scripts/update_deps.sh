@@ -18,6 +18,14 @@
 #                    Default: build. The NEW-pin run uses <DIR>-updated.
 #   --no-test        Edit and rebuild, but skip ctest
 #   --help           Show this help
+#
+# For every dependency whose version actually changes, the script also
+# recomputes the matching MOLMODEL_*_SHA256 pin: it builds the tarball URL
+# from the URL template read out of CMakeLists.txt (single source of truth),
+# downloads the tarball, hashes it, and updates the pin. Hashes are computed
+# before any edit: if a download or hash fails, the script errors out before
+# touching CMakeLists.txt and exits nonzero. A wrong hash for an unchanged
+# version is NOT fixed automatically - fix it by hand.
 
 set -eu
 
@@ -25,7 +33,7 @@ SIMBODY="" ; GEMMI="" ; OPENMM="" ; BUILD_DIR="build" ; RUN_TESTS=1
 SIMBODY_SET=0 ; GEMMI_SET=0 ; OPENMM_SET=0
 
 usage() {
-    sed -n '2,20p' "$0"
+    sed -n '2,29p' "$0"
 }
 
 while [ $# -gt 0 ]; do
@@ -70,6 +78,28 @@ read_pin() {
     grep -o "set($1 \"[^\"]*\")" "$CMAKELISTS" | sed "s/set($1 \"\(.*\)\")/\1/"
 }
 
+# Read the tarball URL template for a dependency from CMakeLists.txt.
+# The template still contains ${MOLMODEL_*_VERSION}; the caller substitutes
+# the actual version, so CMakeLists.txt stays the single source of truth.
+read_url_template() {
+    # read_url_template <version-var-name>
+    grep -o "URL https://[^ ]*\${$1}[^ ]*" "$CMAKELISTS" | head -1 | sed "s/^URL //"
+}
+
+# Download a tarball and print its SHA256. Prints nothing and returns
+# nonzero on failure; the caller decides how to report it.
+compute_sha256() {
+    # compute_sha256 <version-var-name> <version> <outfile>
+    local template url
+    template="$(read_url_template "$1")" || return 1
+    [ -n "$template" ] || return 1
+    # Substitute ${$1} in the template with the version, exactly as CMake
+    # would when interpolating the same variable.
+    url="${template//\$\{$1\}/$2}"
+    curl -sL --fail -o "$3" "$url" || return 1
+    sha256sum "$3" | awk '{print $1}'
+}
+
 # Read the OLD pins BEFORE any edit. The baseline below must use them.
 OLD_SIMBODY="$(read_pin MOLMODEL_SIMBODY_VERSION)"
 OLD_GEMMI="$(read_pin MOLMODEL_GEMMI_VERSION)"
@@ -77,13 +107,29 @@ OLD_OPENMM="$(read_pin MOLMODEL_OPENMM_VERSION)"
 
 set_pin() {
     # set_pin <var-name> <new-value>
-    check_ver "$1" "$2"
-    # Portable in-place edit: BSD/macOS
-    # sed needs an argument after -i, so write to a temp file and mv.
+    # The version pins are quoted (set(VAR "x")); the SHA256 pins are not
+    # (set(VAR hexhash)). Handle both forms.
+    case "$2" in
+        [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]\
+[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]\
+[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]\
+[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]\
+[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]\
+[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]\
+[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]\
+[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;;
+        *) check_ver "$1" "$2" ;;
+    esac
     if grep -q "set($1 \"[^\"]*\")" "$CMAKELISTS"; then
         sed "s|set($1 \"[^\"]*\")|set($1 \"$2\")|" "$CMAKELISTS" > "$PIN_TMP" && mv "$PIN_TMP" "$CMAKELISTS"
-        # Verify the new pin landed; otherwise the edit failed silently.
         if ! grep -qF "set($1 \"$2\")" "$CMAKELISTS"; then
+            echo "ERROR: pin $1 was not set to '$2'. Revert with: git checkout -- $CMAKELISTS" >&2
+            exit 1
+        fi
+        echo "Set $1 to $2 (verified)"
+    elif grep -qE "set\\($1 [^)]*\\)" "$CMAKELISTS"; then
+        sed "s|set($1 [^)]*)|set($1 $2)|" "$CMAKELISTS" > "$PIN_TMP" && mv "$PIN_TMP" "$CMAKELISTS"
+        if ! grep -qF "set($1 $2)" "$CMAKELISTS"; then
             echo "ERROR: pin $1 was not set to '$2'. Revert with: git checkout -- $CMAKELISTS" >&2
             exit 1
         fi
@@ -131,6 +177,18 @@ show_set() {
     fi
 }
 
+# Figure out up front which versions actually change. If every requested
+# version already matches the pin, there is nothing to do - do not re-hash
+# anything and do not start the baseline build.
+ANY_CHANGE=0
+[ -n "$SIMBODY" ] && [ "$SIMBODY" != "$OLD_SIMBODY" ] && ANY_CHANGE=1
+[ -n "$GEMMI" ] && [ "$GEMMI" != "$OLD_GEMMI" ] && ANY_CHANGE=1
+[ -n "$OPENMM" ] && [ "$OPENMM" != "$OLD_OPENMM" ] && ANY_CHANGE=1
+if [ "$ANY_CHANGE" -eq 0 ]; then
+    echo "Nothing to update: all requested versions already match the pins."
+    exit 0
+fi
+
 echo "== Old pins: Simbody ${OLD_SIMBODY:-?}, gemmi ${OLD_GEMMI:-?}, OpenMM ${OLD_OPENMM:-?} =="
 
 if [ "$RUN_TESTS" -eq 1 ]; then
@@ -150,10 +208,43 @@ if [ "$RUN_TESTS" -eq 1 ]; then
     BEFORE_FAILING="$FAILING"
 fi
 
-# Apply the NEW pins.
-[ -n "$SIMBODY" ] && set_pin MOLMODEL_SIMBODY_VERSION "$SIMBODY"
-[ -n "$GEMMI" ] && set_pin MOLMODEL_GEMMI_VERSION "$GEMMI"
-[ -n "$OPENMM" ] && set_pin MOLMODEL_OPENMM_VERSION "$OPENMM"
+# Apply the NEW pins, but only for versions that actually change.
+# The SHA256 pins are computed BEFORE any edit, so a failed download or
+# hash leaves CMakeLists.txt completely unchanged.
+compute_hash_or_die() {
+    # compute_hash_or_die <label> <version-var> <new-version>
+    echo "== Computing SHA256 for $1 $3 ==" >&2
+    TARBALL_TMP="$(mktemp)"
+    if ! HASH="$(compute_sha256 "$2" "$3" "$TARBALL_TMP")" || [ -z "$HASH" ]; then
+        rm -f "$TARBALL_TMP"
+        echo "ERROR: could not download or hash the $1 tarball for version $3. No pins were changed." >&2
+        exit 1
+    fi
+    rm -f "$TARBALL_TMP"
+    echo "SHA256($1 $3) = $HASH" >&2
+    echo "$HASH"
+}
+
+NEW_SIMBODY_SHA="" ; NEW_GEMMI_SHA="" ; NEW_OPENMM_SHA=""
+[ -n "$SIMBODY" ] && [ "$SIMBODY" != "$OLD_SIMBODY" ] && \
+    NEW_SIMBODY_SHA="$(compute_hash_or_die Simbody MOLMODEL_SIMBODY_VERSION "$SIMBODY")"
+[ -n "$GEMMI" ] && [ "$GEMMI" != "$OLD_GEMMI" ] && \
+    NEW_GEMMI_SHA="$(compute_hash_or_die gemmi MOLMODEL_GEMMI_VERSION "$GEMMI")"
+[ -n "$OPENMM" ] && [ "$OPENMM" != "$OLD_OPENMM" ] && \
+    NEW_OPENMM_SHA="$(compute_hash_or_die OpenMM MOLMODEL_OPENMM_VERSION "$OPENMM")"
+
+if [ -n "$SIMBODY" ] && [ "$SIMBODY" != "$OLD_SIMBODY" ]; then
+    set_pin MOLMODEL_SIMBODY_VERSION "$SIMBODY"
+fi
+if [ -n "$GEMMI" ] && [ "$GEMMI" != "$OLD_GEMMI" ]; then
+    set_pin MOLMODEL_GEMMI_VERSION "$GEMMI"
+fi
+if [ -n "$OPENMM" ] && [ "$OPENMM" != "$OLD_OPENMM" ]; then
+    set_pin MOLMODEL_OPENMM_VERSION "$OPENMM"
+fi
+[ -n "$NEW_SIMBODY_SHA" ] && set_pin MOLMODEL_SIMBODY_SHA256 "$NEW_SIMBODY_SHA"
+[ -n "$NEW_GEMMI_SHA" ] && set_pin MOLMODEL_GEMMI_SHA256 "$NEW_GEMMI_SHA"
+[ -n "$NEW_OPENMM_SHA" ] && set_pin MOLMODEL_OPENMM_SHA256 "$NEW_OPENMM_SHA"
 PINS_EDITED=1
 
 # The new tarballs must be downloaded, so configure into a fresh build

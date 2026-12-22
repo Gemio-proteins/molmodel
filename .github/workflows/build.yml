@@ -26,9 +26,11 @@ jobs:
       - name: Install system prerequisites
         run: |
           sudo apt-get update
+          # Matches scripts/setup.sh exactly. OpenMM 8.6.1 bundles
+          # irrxml/pocketfft, so libxml2-dev and libfftw3-dev are not needed.
+          # Runner images ship curl and CA certificates already.
           sudo apt-get install -y \
-            build-essential cmake libblas-dev liblapack-dev \
-            zlib1g-dev libxml2-dev libfftw3-dev
+            build-essential cmake libblas-dev liblapack-dev zlib1g-dev
 
       - name: Configure
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
