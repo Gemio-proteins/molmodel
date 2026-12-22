@@ -11,7 +11,9 @@ You need these system packages:
 - cmake 3.21 or newer (needed for FetchContent, `ctest --test-dir`, and the fetched Simbody 3.9, which requires 3.21)
 - libblas-dev, liblapack-dev
 - zlib1g-dev
-- libxml2-dev, libfftw3-dev (OpenMM needs LibXml2 and FFTW)
+
+Note: OpenMM 8.6.1 bundles its own XML parser (irrxml) and FFT code
+(pocketfft/vkfft), so no libxml2-dev or libfftw3-dev is needed.
 
 The script `scripts/setup.sh` checks and installs these packages. Run a dry
 run first. A dry run prints the system status and changes nothing:
@@ -27,6 +29,13 @@ scripts/setup.sh
 ```
 
 Do not install Simbody, gemmi, or OpenMM yourself. The build fetches them.
+
+### Other systems
+
+The setup script also detects dnf/yum, pacman, apk, and Homebrew (brew),
+and maps the package names for each. Only the apt/Ubuntu path is tested;
+on other systems the names are best effort. On macOS the compiler comes
+with the Xcode command line tools and BLAS/LAPACK come with the system.
 
 ## Build and test
 

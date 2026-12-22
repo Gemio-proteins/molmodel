@@ -20,8 +20,7 @@ FROM ubuntu:24.04
 RUN apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         build-essential cmake ca-certificates \
-        libblas-dev liblapack-dev zlib1g-dev \
-        libxml2-dev libfftw3-dev && \
+        libblas-dev liblapack-dev zlib1g-dev && \
     rm -rf /var/lib/apt/lists/*
 
 WORKDIR /opt/molmodel
