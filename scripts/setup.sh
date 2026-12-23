@@ -52,7 +52,9 @@ fi
 
 case "$PKG_MANAGER" in
     apt)
-        PKGS="build-essential cmake libblas-dev liblapack-dev zlib1g-dev"
+        # ca-certificates: minimal and older systems may lack the HTTPS
+        # trust store that FetchContent's downloads need. Harmless if present.
+        PKGS="build-essential cmake ca-certificates libblas-dev liblapack-dev zlib1g-dev"
         ;;
     dnf)
         PKGS="gcc-c++ cmake blas-devel lapack-devel zlib-devel"

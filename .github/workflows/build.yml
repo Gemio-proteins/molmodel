@@ -30,7 +30,7 @@ jobs:
           # irrxml/pocketfft, so libxml2-dev and libfftw3-dev are not needed.
           # Runner images ship curl and CA certificates already.
           sudo apt-get install -y \
-            build-essential cmake libblas-dev liblapack-dev zlib1g-dev
+            build-essential cmake ca-certificates libblas-dev liblapack-dev zlib1g-dev
 
       - name: Configure
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
